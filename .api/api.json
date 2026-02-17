@@ -1,0 +1,11 @@
+{
+  "version": "1.0",
+  "apis": [
+    {
+      "identifier": "nim",
+      "source": "@nim/v1.0#225h2ime8xentn",
+      "integrity": "sha512-/C3W66lmJWhV5TRtD+B7UPRz69qaJYrrSiEvRUbk+ZT4nA79FejODo8HUHWvcBrz446yEsfIAqfCmqJiLO7JRw==",
+      "installerVersion": "6.1.3"
+    }
+  ]
+}
