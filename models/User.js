@@ -69,6 +69,16 @@ const UserSchema = new mongoose.Schema({
             generatedAt: Date
         }
     }],
+    favoriteSuggestions: [{
+        suggestionId: { type: String, default: () => new Date().getTime().toString() },
+        setId: String, // Link back to the image set
+        imageUrl: String,
+        description: String,
+        styling: String,
+        accessories: String,
+        occasions: String,
+        savedAt: { type: Date, default: Date.now }
+    }],
     createdAt: {
         type: Date,
         default: Date.now,

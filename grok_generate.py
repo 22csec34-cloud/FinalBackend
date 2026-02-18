@@ -47,7 +47,7 @@ def generate_image(base64_image, prompt, view_type, api_key):
     }
 
     payload = {
-        "model": "grok-imagine-image",
+        "model": "grok-imagine-image-pro",
         "prompt": full_prompt,
         "image": {
             "url": f"data:image/jpeg;base64,{base64_image}",

@@ -552,6 +552,113 @@ app.post('/api/generate-suggestions', verifyToken, async function (req, res) {
   }
 });
 
+// New: Save Favorite Suggestion
+app.post('/api/user/favorites', verifyToken, async function (req, res) {
+  try {
+    const { setId, imageUrl, description, styling, accessories, occasions } = req.body;
+
+    const user = await User.findById(req.user.userId);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    if (!user.favoriteSuggestions) {
+      user.favoriteSuggestions = [];
+    }
+
+    // Check if already saved
+    const exists = user.favoriteSuggestions.some(fav => fav.setId === setId);
+    if (exists) {
+      return res.status(400).json({ error: 'Suggestion already saved' });
+    }
+
+    user.favoriteSuggestions.push({
+      setId,
+      imageUrl,
+      description,
+      styling,
+      accessories,
+      occasions
+    });
+
+    await user.save();
+    res.json({ success: true, favorites: user.favoriteSuggestions });
+
+  } catch (err) {
+    console.error('Save Favorite Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// New: Get User Favorites
+app.get('/api/user/favorites', verifyToken, async function (req, res) {
+  try {
+    const user = await User.findById(req.user.userId);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json(user.favoriteSuggestions || []);
+  } catch (err) {
+    console.error('Get Favorites Error:', err);
+    res.status(500).json({ error: 'Failed to fetch favorites' });
+  }
+});
+
+// //Get Trending Styles from Grok xAI
+app.get('/api/trending', async function (req, res) {
+  try {
+    console.log('[Trending] Fetching trends from Grok xAI...');
+    const API_KEY = process.env.GROK_API_KEY;
+
+    if (!API_KEY) {
+      return res.status(500).json({ error: 'Grok API Key not configured' });
+    }
+
+    const response = await axios.post('https://api.x.ai/v1/chat/completions', {
+      model: "grok-2-1212",          // ← Updated to the correct, specific Grok-2 model ID
+      messages: [
+        {
+          role: "system",
+          content: "You are a fashion trend analyst. Return a JSON array of 10 top current fashion trends. Each object must have: 'id' (number), 'title' (string), 'image' (string url to a highly relevant, high-quality public image from Unsplash or similar, e.g., 'https://images.unsplash.com/photo-XXX'), and 'likes' (random number between 100-500). Do not include markdown formatting."
+        },
+        {
+          role: "user",
+          content: "What are the top 10 trending fashion styles right now? Provide real valid image URLs."
+        }
+      ],
+      stream: false,
+      temperature: 0.7
+    }, {
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${API_KEY}`
+      }
+    });
+
+    const content = response.data.choices[0].message.content;
+    let trends = [];
+
+    try {
+      // Clean response if it contains markdown code blocks or extra text
+      const cleanContent = content
+        .replace(/```json/g, '')
+        .replace(/```/g, '')
+        .trim();
+      trends = JSON.parse(cleanContent);
+    } catch (e) {
+      console.error('[Trending] Failed to parse Grok response:', content, e);
+      // Fallback data if parsing fails
+      trends = [
+        { id: 1, title: "Cyberpunk Street", image: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f", likes: 234 },
+        { id: 2, title: "Minimalist Chic", image: "https://images.unsplash.com/photo-1434389677669-e08b4cac3105", likes: 189 },
+        { id: 3, title: "Boho Festival", image: "https://images.unsplash.com/photo-1529139574466-a302d27f60d0", likes: 156 },
+      ];
+    }
+
+    res.json(trends);
+
+  } catch (err) {
+    console.error('Trending API Error:', err.response ? err.response.data : err.message);
+    res.status(500).json({ error: 'Failed to fetch trends' });
+  }
+});
+
 // New: Analyze Outfit Image (Gemini Vision)
 app.post('/api/analyze-outfit', verifyToken, async function (req, res) {
   try {
