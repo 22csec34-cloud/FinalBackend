@@ -218,16 +218,35 @@ app.post("/api/generate-outfit", verifyToken, async function (req, res) {
     const userImage = req.body.userImage;
     const outfitDescription = req.body.outfitDescription;
     const viewType = req.body.viewType || "front";
+    const firstImageUrl = req.body.firstImageUrl; // URL of front-view image for outfit extraction
 
     if (!userImage || !outfitDescription) {
       return res.status(400).json({ error: "Image and description required" });
     }
 
-    // Clean base64
-    const base64Image = userImage.replace(
-      /^data:image\/(png|jpeg|jpg|webp);base64,/,
-      ""
-    );
+    let base64Image;
+    let outfitOnly = false;
+
+    // For outfit view: use the first generated image instead of user's photo
+    if (viewType === "outfit" && firstImageUrl) {
+      console.log("[Grok] Outfit view → downloading first generated image...");
+      try {
+        const imgResponse = await axios({
+          url: firstImageUrl,
+          method: "GET",
+          responseType: "arraybuffer"
+        });
+        base64Image = Buffer.from(imgResponse.data).toString("base64");
+        outfitOnly = true;
+        console.log("[Grok] Using first generated image for outfit extraction");
+      } catch (dlErr) {
+        console.error("[Grok] Failed to download first image, falling back to user image:", dlErr.message);
+        base64Image = userImage.replace(/^data:image\/(png|jpeg|jpg|webp);base64,/, "");
+      }
+    } else {
+      // Normal flow: use the user's uploaded photo
+      base64Image = userImage.replace(/^data:image\/(png|jpeg|jpg|webp);base64,/, "");
+    }
 
     console.log("[Grok] Generating", viewType, "view via Python...");
 
@@ -235,7 +254,8 @@ app.post("/api/generate-outfit", verifyToken, async function (req, res) {
       base64Image: base64Image,
       prompt: outfitDescription,
       viewType: viewType,
-      apiKey: process.env.GROK_API_KEY
+      apiKey: process.env.GROK_API_KEY,
+      outfitOnly: outfitOnly // Flag: skip prompt refinement for outfit extraction
     };
 
     const venvPython = path.join(__dirname, "../venv/Scripts/python.exe");
@@ -254,7 +274,9 @@ app.post("/api/generate-outfit", verifyToken, async function (req, res) {
     });
 
     python.stderr.on("data", data => {
-      pythonError += data.toString();
+      const output = data.toString();
+      pythonError += output;
+      console.log(output); // Print Python stderr (including refined prompt) to console
     });
 
     // ✅ SEND JSON VIA STDIN (NO LIMIT)
