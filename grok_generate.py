@@ -65,12 +65,16 @@ def generate_image(base64_image, prompt, view_type, api_key, outfit_only=False):
         # The input image is an already-generated front view with the outfit on a person.
         # We just need to isolate the clothing — no user prompt or refinement needed.
         full_prompt = (
-            "Extract ONLY the outfit/clothing from this image. "
-            "Remove the person completely. Show ONLY the clothing items "
-            "on a clean transparent/white background. "
+            "Extract the outfit/clothing from this image and display them as TWO SEPARATE pieces. "
+            "Show the TOP garment (shirt/blouse/jacket) in the UPPER half and the "
+            "BOTTOM garment (pants/trousers/skirt) in the LOWER half. "
+            "There MUST be a clear VISIBLE GAP of empty white/transparent space between "
+            "the top piece and the bottom piece — they should NOT touch or overlap. "
+            "Remove the person completely. "
             "NO human body, NO mannequin, NO ghost body, NO skin visible. "
-            "Centered, symmetrical, realistic fabric folds, "
-            "e-commerce product photo style. "
+            "Each piece should be centered horizontally, laid flat, "
+            "with realistic fabric folds, e-commerce product photo style. "
+            "Clean white/transparent background. "
             "Photorealistic, high-detail, realistic fabric texture."
         )
         refined_clothing_prompt = "[Outfit Extraction - No refinement needed]"
