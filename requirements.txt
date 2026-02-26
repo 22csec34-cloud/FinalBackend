@@ -1,4 +1,19 @@
+# ===================================
+# Backend - Python Dependencies
+# ===================================
+# Install with: pip install -r requirements.txt
+
+# API & HTTP
 openai
 requests
+
+# Background Removal
 rembg
+onnxruntime
+
+# Image Processing
 Pillow
+numpy
+
+# Environment Variables
+python-dotenv
