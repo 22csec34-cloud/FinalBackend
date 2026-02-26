@@ -622,57 +622,149 @@ app.get('/api/user/favorites', verifyToken, async function (req, res) {
   }
 });
 
-// //Get Trending Styles from Grok xAI
-app.get('/api/trending', async function (req, res) {
+// Unsplash API config
+const UNSPLASH_ACCESS_KEY = 'pSq7qZtiKQKxxFvkZHc1MHNEfpMWghmJ5ZBnngOqug8';
+
+// Helper: Search Unsplash for a fashion clothing image
+async function searchUnsplashImage(query) {
   try {
-    console.log('[Trending] Fetching trends from Grok xAI...');
-    const API_KEY = process.env.GROK_API_KEY;
-
-    if (!API_KEY) {
-      return res.status(500).json({ error: 'Grok API Key not configured' });
-    }
-
-    const response = await axios.post('https://api.x.ai/v1/chat/completions', {
-      model: "grok-2-1212",          // ← Updated to the correct, specific Grok-2 model ID
-      messages: [
-        {
-          role: "system",
-          content: "You are a fashion trend analyst. Return a JSON array of 10 top current fashion trends. Each object must have: 'id' (number), 'title' (string), 'image' (string url to a highly relevant, high-quality public image from Unsplash or similar, e.g., 'https://images.unsplash.com/photo-XXX'), and 'likes' (random number between 100-500). Do not include markdown formatting."
-        },
-        {
-          role: "user",
-          content: "What are the top 10 trending fashion styles right now? Provide real valid image URLs."
-        }
-      ],
-      stream: false,
-      temperature: 0.7
-    }, {
+    const res = await axios.get('https://api.unsplash.com/search/photos', {
+      params: {
+        query: query + ' clothing fashion',
+        per_page: 1,
+        orientation: 'portrait',
+        content_filter: 'high'
+      },
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${API_KEY}`
+        'Authorization': `Client-ID ${UNSPLASH_ACCESS_KEY}`
       }
     });
 
-    const content = response.data.choices[0].message.content;
-    let trends = [];
+    if (res.data.results && res.data.results.length > 0) {
+      const photo = res.data.results[0];
+      return {
+        url: photo.urls.small,
+        likes: photo.likes || Math.floor(Math.random() * 400) + 100
+      };
+    }
+    return null;
+  } catch (err) {
+    console.error(`[Unsplash] Search failed for "${query}":`, err.message);
+    return null;
+  }
+}
 
-    try {
-      // Clean response if it contains markdown code blocks or extra text
-      const cleanContent = content
-        .replace(/```json/g, '')
-        .replace(/```/g, '')
-        .trim();
-      trends = JSON.parse(cleanContent);
-    } catch (e) {
-      console.error('[Trending] Failed to parse Grok response:', content, e);
-      // Fallback data if parsing fails
-      trends = [
-        { id: 1, title: "Cyberpunk Street", image: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f", likes: 234 },
-        { id: 2, title: "Minimalist Chic", image: "https://images.unsplash.com/photo-1434389677669-e08b4cac3105", likes: 189 },
-        { id: 3, title: "Boho Festival", image: "https://images.unsplash.com/photo-1529139574466-a302d27f60d0", likes: 156 },
+// Get Trending Styles — Grok for names + Unsplash for real images
+app.get('/api/trending', async function (req, res) {
+  try {
+    console.log('[Trending] Fetching trends...');
+    const GROK_KEY = process.env.GROK_API_KEY;
+
+    let productList = [];
+
+    // Step 1: Get product names + tags from Grok
+    if (GROK_KEY) {
+      try {
+        const grokRes = await axios.post(
+          'https://api.x.ai/v1/chat/completions',
+          {
+            model: "grok-3",
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are a fashion clothing product curator. STRICT RULES:\n" +
+                  "1. Return ONLY actual fashion CLOTHING garments (shirts, dresses, jackets, pants, skirts, coats, hoodies, suits, blouses, sweaters, jeans, kurtas, sarees, tops, trousers).\n" +
+                  "2. Do NOT include accessories, shoes, jewelry, bags, watches, hats, belts, or perfumes.\n" +
+                  "3. NO DUPLICATES — each item must be a DIFFERENT type of clothing.\n" +
+                  "4. Do NOT include any image URLs.\n" +
+                  "5. Return ONLY a valid JSON array of exactly 10 objects.\n" +
+                  "6. Each object: { \"title\": \"specific product name\", \"tag\": \"#hashtag1 #hashtag2\" }\n" +
+                  "Output ONLY the JSON array, nothing else."
+              },
+              {
+                role: "user",
+                content: "Give me 10 unique trending fashion clothing products with hashtag tags. No images needed."
+              }
+            ],
+            temperature: 0.9
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${GROK_KEY}`
+            }
+          }
+        );
+
+        const content = grokRes.data.choices[0].message.content;
+        const cleanContent = content.replace(/```json/g, '').replace(/```/g, '').trim();
+        productList = JSON.parse(cleanContent);
+        console.log(`[Trending] Grok returned ${productList.length} products`);
+      } catch (grokErr) {
+        console.error('[Trending] Grok failed:', grokErr.message);
+      }
+    }
+
+    // Fallback product names if Grok fails
+    if (!Array.isArray(productList) || productList.length === 0) {
+      productList = [
+        { title: "Oversized Linen Blazer", tag: "#Blazer #Oversized #Linen" },
+        { title: "Pleated Midi Skirt", tag: "#Skirt #Pleated #Midi" },
+        { title: "Cropped Denim Jacket", tag: "#Denim #Jacket #Cropped" },
+        { title: "Satin Slip Dress", tag: "#Dress #Satin #Evening" },
+        { title: "Wide-Leg Trousers", tag: "#Trousers #WideLeg #Tailored" },
+        { title: "Knit Turtleneck Sweater", tag: "#Sweater #Turtleneck #Knit" },
+        { title: "Cargo Jogger Pants", tag: "#Cargo #Joggers #Streetwear" },
+        { title: "Floral Wrap Blouse", tag: "#Blouse #Floral #Summer" },
+        { title: "Leather Biker Jacket", tag: "#Leather #Biker #Edgy" },
+        { title: "Cotton Hoodie", tag: "#Hoodie #Cotton #Comfort" }
       ];
     }
 
+    // Filter out non-clothing items
+    const BLOCKED = ['shoe', 'sneaker', 'boot', 'sandal', 'heel', 'bag', 'handbag', 'watch', 'ring', 'necklace', 'bracelet', 'earring', 'sunglasses', 'hat', 'belt', 'perfume', 'wallet'];
+    productList = productList.filter(item => {
+      if (!item?.title) return false;
+      const t = item.title.toLowerCase();
+      return !BLOCKED.some(kw => t.includes(kw));
+    });
+
+    // Deduplicate by title
+    const seenTitles = new Set();
+    productList = productList.filter(item => {
+      const key = item.title.toLowerCase().trim();
+      if (seenTitles.has(key)) return false;
+      seenTitles.add(key);
+      return true;
+    });
+
+    // Take max 10
+    productList = productList.slice(0, 10);
+
+    // Step 2: Fetch real images from Unsplash for each product
+    console.log(`[Trending] Fetching Unsplash images for ${productList.length} products...`);
+
+    const trends = [];
+    const seenPhotoUrls = new Set();
+
+    for (let i = 0; i < productList.length; i++) {
+      const product = productList[i];
+      const result = await searchUnsplashImage(product.title);
+
+      if (result && !seenPhotoUrls.has(result.url)) {
+        seenPhotoUrls.add(result.url);
+        trends.push({
+          id: trends.length + 1,
+          title: product.title,
+          tag: product.tag || '',
+          image: result.url,
+          likes: result.likes
+        });
+      }
+    }
+
+    console.log(`[Trending] Returning ${trends.length} items with real Unsplash images`);
     res.json(trends);
 
   } catch (err) {
